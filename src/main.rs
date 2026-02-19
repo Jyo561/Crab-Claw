@@ -35,27 +35,27 @@ async fn main() -> anyhow::Result<()> {
 
         // Step B: The Reflex (Detecting Tool Calls)
         // Check if the AI wants to use a pincer. Example: <tool>calc(10)</tool>
-        if response.contains("<tool>") {
-            println!("🦀 Pincer Trigger detected! Executing WASM...");
+        // src/main.rs (inside the handler loop)
+// REPLACE the old slicing logic with this:
+
+        if let Some(start_tag) = response.find("<tool>") {
+            if let Some(end_tag) = response.find("</tool>") {
+                let tool_content = &response[start_tag + 6..end_tag];
+        
+                // Use a safe split instead of hard-coded numbers
+                let parts: Vec<&str> = tool_content.split('(').collect();
+                if parts.len() >= 2 {
+                    let tool_name = parts[0].trim();
+                    let tool_arg = parts[1].trim_matches(|c| c == ')' || c == ' ');
             
-            // Logic to parse the tool name and input
-            // For now, let's simulate a 'calc' tool execution
-            let wasm_path = "skills/calc.wasm";
-            if std::path::Path::new(wasm_path).exists() {
-                let wasm_bytes = tokio::fs::read(wasm_path).await?;
-                match pincer.run_skill(&wasm_bytes, 42) {
-                    Ok(res) => {
-                        let result_msg = format!("Skill Output: {}", res);
-                        println!("✅ {}", result_msg);
-                        history.add("assistant", &result_msg);
-                    },
-                    Err(e) => println!("❌ Pincer Error: {}", e),
+                    if let Ok(val) = tool_arg.parse::<i32>() {
+                        // Now safely run the pincer
+                        println!("Executing skill: {} with arg: {}", tool_name, val);
+                        // ... load wasm and run ...
+                    }
                 }
-            } else {
-                println!("⚠️  Skill file not found at {}", wasm_path);
             }
         }
-
         println!("CrabClaw 🦀: {}", response);
         history.add("assistant", &response);
     }

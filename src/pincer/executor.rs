@@ -1,48 +1,33 @@
-use wasmi::{Engine, Linker, Module, Store, Instance};
-use anyhow::{Result, anyhow};
+// src/pincer/executor.rs
+use wasmi::{Engine, Linker, Module, Store, Caller};
+use crate::hardware::GpioLimb;
 
 pub struct PincerExecutor {
     engine: Engine,
+    linker: Linker<GpioLimb>, // Move linker here
 }
 
 impl PincerExecutor {
     pub fn new() -> Self {
-        Self {
-            engine: Engine::default(),
-        }
-    }
-
-    /// Runs a WASM skill. 
-    /// - wasm_bytes: The actual compiled code
-    /// - input: A number passed to the code
-    pub fn run_skill(&self, wasm_bytes: &[u8], input: i32) -> Result<i32> {
         let engine = Engine::default();
-        let module = Module::new(&engine, wasm_bytes)?;
-    
-        // Create the hardware limb
-        let limb = GpioLimb::new(pin);
-    
-        // The Store holds our hardware state
-        let mut store = Store::new(&engine, limb);
         let mut linker = <Linker<GpioLimb>>::new(&engine);
 
-        // NEW: We define a function "crab_toggle" that the WASM code can call
-        linker.define_func(
-                "env",
-                "crab_toggle",
-                |mut caller: Caller<'_, GpioLimb>, state: i32| {
-                    let limb = caller.data();
-                    let _ = limb.set_state(state);
-                },
-        )?;
+        // Define hardware access ONCE at startup
+        linker.define_func("env", "crab_toggle", |mut caller: Caller<'_, GpioLimb>, state: i32| {
+            caller.data().set_state(state);
+        }).expect("Failed to define hardware host function");
 
-        let instance = linker
-            .instantiate(&mut store, &module)?
-            .start(&mut store)?;
+        Self { engine, linker }
+    }
 
+    pub fn run_skill(&self, wasm_bytes: &[u8], input: i32) -> anyhow::Result<i32> {
+        let module = Module::new(&self.engine, wasm_bytes)?;
+        let mut store = Store::new(&self.engine, GpioLimb::new(4));
+        
+        // Use the pre-warmed linker
+        let instance = self.linker.instantiate(&mut store, &module)?.start(&mut store)?;
         let run_func = instance.get_typed_func::<i32, i32>(&store, "run")?;
-        let result = run_func.call(&mut store, input)?;
-    
-        Ok(result)
+        
+        Ok(run_func.call(&mut store, input)?)
     }
 }

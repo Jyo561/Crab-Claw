@@ -13,12 +13,20 @@ pub struct History {
 }
 
 impl History {
-    pub fn new(max_size: usize) -> Self {
-        Self { messages: VecDeque::with_capacity(max_size), max_size }
-    }
-
     pub fn add(&mut self, role: &str, content: &str) {
-        if self.messages.len() >= self.max_size { self.messages.pop_front(); }
-        self.messages.push_back(Message { role: role.to_string(), content: content.to_string() });
+        // ERROR FIX: Prevent massive strings from killing RAM
+        let safe_content = if content.len() > 2000 {
+            format!("{}... [Truncated for Memory Safety]", &content[..2000])
+        } else {
+            content.to_string()
+        };
+
+        if self.messages.len() >= self.max_size {
+            self.messages.pop_front();
+        }
+        self.messages.push_back(Message {
+            role: role.to_string(),
+            content: safe_content,
+        });
     }
 }
